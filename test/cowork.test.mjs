@@ -23,7 +23,8 @@ class File_ {
 const read = async (root, path) => { let d = root; const parts = path.split('/'); const f = parts.pop(); for (const p of parts) d = await d.getDirectoryHandle(p); return (await d.getFileHandle(f)).text_; };
 const put = async (root, path, text) => { let d = root; const parts = path.split('/'); const f = parts.pop(); for (const p of parts) d = await d.getDirectoryHandle(p, { create: true }); const w = await (await d.getFileHandle(f, { create: true })).createWritable(); await w.write(text); await w.close(); };
 
-test('requests out, replies in, once', async () => {
+test('requests out, replies in, once', async c => {
+  c.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 9, 24, 20) });   // the demo runs below end that day; recent.json only holds the last 42
   await store.loadState();
   const root = new Dir('Run315 cowork');
   await store.idbSet('kv', 'coworkFolder', root);

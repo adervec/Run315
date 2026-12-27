@@ -26,6 +26,9 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      # The running arithmetic shared with GymTracker: take the newest original from the hub, then let
+      # every test below judge it. If GitHub cannot serve it, the copy in this repo is used.
+      - run: curl -fsS --retry 2 https://raw.githubusercontent.com/adervec/CoworkSyncHub/main/running.js -o js/lib/running.js.new && mv js/lib/running.js.new js/lib/running.js || echo 'kept the copy in the repo'
       - run: npm run lint
       - run: npm test
       - name: Assemble the site
