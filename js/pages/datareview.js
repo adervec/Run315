@@ -4,7 +4,7 @@
 import { state, save, streamIds, getStream } from '../store.js';
 import * as D from '../derive.js';
 import * as R from '../datareview.js';
-import { html, pageHead, emptyState, day, typeLabel, ago, toast, useCss } from '../ui.js';
+import { html, pageHead, emptyState, day, typeLabel, ago, toast, undoToast, sure, useCss } from '../ui.js';
 
 export const title = 'Data review';
 
@@ -122,10 +122,16 @@ export function mount(el) {
     if (act === 'fix') {
       const f = R.findings(state).find(x => x.id === id), p = state.dataReview[id]?.proposal;
       const what = f && f.kind === 'near-miss' ? 'Merge the Strava activity into the Garmin one' : 'Apply ' + (f && p ? fixText(f, p) : 'the fix');
-      if (!window.confirm(what + ' in Run315? (Garmin and Strava are not changed.)')) return;
+      // A merge cannot be taken apart again, so that one is asked; any other fix is applied at once, with Undo.
+      if (f && f.kind === 'near-miss' && !(await sure(what + ' in Run315? (Garmin and Strava are not changed.)', 'Merge'))) return;
     }
     const r = R.applyDecision(state, id, act);
-    toast(r.note);
+    if (r.ok && act === 'fix' && !state.dataReview[id]?.merged) undoToast(r.note, async () => {
+      const u = R.reopen(state, id);
+      if (u.ok) { save('edit'); await rederive(u.changed); }
+      rerender();
+    });
+    else toast(r.note);
     if (r.ok) { save('edit'); if (act === 'fix') await rederive(r.changed); }
     rerender();
   });

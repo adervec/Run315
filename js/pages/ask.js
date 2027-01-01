@@ -6,10 +6,10 @@
 // A question can also be *standing*: asked again every N days, its answers kept, so a
 // verdict ("is my decoupling improving?") can be watched move rather than asked once.
 import { state, save } from '../store.js';
-import { put, remove } from '../merge.js';
+import { put } from '../merge.js';
 import * as cowork from '../cowork.js';
 import * as ai from '../ai.js';
-import { html, raw, esc, t, pageHead, md, ago, day, toast, useCss } from '../ui.js';
+import { html, raw, esc, t, pageHead, md, ago, day, toast, useCss, removeWithUndo } from '../ui.js';
 
 export const title = 'Ask & coach';
 
@@ -322,10 +322,7 @@ export function mount(el) {
   el.querySelectorAll('[data-answer]').forEach(b => b.onclick = () => answerNow(el, b.dataset.answer));
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const rq = state.analysisRequests[b.dataset.del];
-    if (!rq || !confirm(rq.answer ? t('Delete this question and its answer?') : t('Delete this question?'))) return;
-    remove(state, 'analysisRequests', rq.id);
-    save('edit');
-    redraw(el);
+    if (rq) removeWithUndo('analysisRequests', rq.id, t('Question deleted'), () => redraw(el));
   });
   // Stop: it becomes an ordinary answered question, history and all, and is no longer due.
   el.querySelectorAll('[data-stop]').forEach(b => b.onclick = () => {

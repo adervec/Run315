@@ -4,12 +4,12 @@
 // this page is the form, the table, the before/during chart and the honest caveats.
 // The cowork agent can be asked to judge one: it sees the same record in app-export.json.
 import { state, save } from '../store.js';
-import { put, remove } from '../merge.js';
+import { put } from '../merge.js';
 import * as cowork from '../cowork.js';
 import * as D from '../derive.js';
 import * as X from '../experiments.js';
 import { renderChart } from '../charts.js';
-import { html, raw, esc, pageHead, emptyState, day, toast, useCss, t } from '../ui.js';
+import { html, raw, esc, pageHead, emptyState, day, toast, useCss, t, removeWithUndo } from '../ui.js';
 import { english } from '../i18n.js';
 import { dayKey } from '../lib/dt.js';
 
@@ -195,9 +195,7 @@ export function mount(el) {
   });
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const e = state.experiments[b.dataset.del];
-    if (!e || !confirm(e.name ? t('Delete “{name}”? The data it compared stays; only the record goes.', { name: e.name })
-      : t('Delete this experiment? The data it compared stays; only the record goes.'))) return;
-    remove(state, 'experiments', e.id); save('edit'); redraw(el);
+    if (e) removeWithUndo('experiments', e.id, t('Experiment deleted'), () => redraw(el));   // the data it compared stays
   });
   el.querySelectorAll('[data-pick]').forEach(s => s.onchange = () => {
     const id = s.dataset.pick, e = state.experiments[id], box = el.querySelector(`[data-chart="${id}"]`);

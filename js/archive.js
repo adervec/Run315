@@ -451,6 +451,8 @@ export function mountArchive(el, { onBatch, onDone } = {}) {
     const f = input.files && input.files[0];
     if (!f) return;
     ctl = new AbortController(); input.disabled = true; if (cancel) cancel.hidden = false;
+    // House standard 34: a sync landing mid-import would redraw this page and cancel the import. Hold it, screen on.
+    const release = globalThis.appFont?.cloud ? appFont.cloud.hold('archive import') : () => {};
     if (result) result.innerHTML = '';
     let last = null;
     try {
@@ -466,7 +468,7 @@ export function mountArchive(el, { onBatch, onDone } = {}) {
       if (onDone) onDone(last);
     } catch (e) {
       if (result) result.innerHTML = String(html`<p class="panel-note bad">${e.name === 'AbortError' ? 'Cancelled; what was imported so far is kept.' : 'Import stopped: ' + e.message}</p>`);
-    } finally { input.disabled = false; input.value = ''; if (cancel) cancel.hidden = true; ctl = null; }
+    } finally { release(); input.disabled = false; input.value = ''; if (cancel) cancel.hidden = true; ctl = null; }
   };
   const onCancel = () => ctl && ctl.abort();
   input.addEventListener('change', onChange);

@@ -10,7 +10,7 @@ import * as C from '../cities.js';
 import * as BS from '../bitset.js';
 import { renderChart } from '../charts.js';
 import { dayKey } from '../lib/dt.js';
-import { html, raw, pageHead, day, ago, toast, useCss, link } from '../ui.js';
+import { html, raw, pageHead, day, ago, toast, undoToast, useCss, link } from '../ui.js';
 import { loadLeaflet, whenGone, token } from '../routemaker.js';
 
 export const title = 'Streets & trails';
@@ -303,14 +303,13 @@ export async function mount(el) {
     return matchMsg(await C.matchNew([b.dataset.refetch], { onProgress }));
   }));
   el.querySelectorAll('[data-rematch]').forEach(b => b.onclick = () => {
-    if (!confirm('Re-match every activity against this area from scratch? It rebuilds the completion dates, and can take a while.')) return;
     work('Re-matching…', async () => matchMsg(await C.matchNew([b.dataset.rematch], { full: true, onProgress })));
   });
   el.querySelectorAll('[data-remove]').forEach(b => b.onclick = async () => {
     const a = C.cities()[b.dataset.remove];
-    if (!a || !confirm(`Remove ${a.name} and its coverage, on every device?`)) return;
-    await C.removeArea(a.id);
-    toast('Area removed.');
+    const undo = a && C.removeArea(a.id);
+    if (!undo) return;
+    undoToast(`Removed ${a.name} and its coverage.`, () => { undo(); redraw(); });
     redraw();
   });
 

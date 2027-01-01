@@ -5,7 +5,7 @@ import { state, save } from '../store.js';
 import { put, remove } from '../merge.js';
 import * as D from '../derive.js';
 import { dayKey, daysBetween } from '../lib/dt.js';
-import { html, raw, esc, ago, pageHead, emptyState, fmtTime, fmtPace, toast, useCss, day, km, t } from '../ui.js';
+import { html, raw, esc, ago, pageHead, emptyState, fmtTime, fmtPace, toast, useCss, day, km, t, removeWithUndo } from '../ui.js';
 import { fmt } from '../i18n.js';
 import { cleanFields } from '../racemail.js';
 import * as cowork from '../cowork.js';
@@ -157,8 +157,7 @@ export function wireRaceForms(el, redraw) {
   });
   el.querySelectorAll('[data-del-race]').forEach(b => b.onclick = () => {
     const r = state.races[b.dataset.delRace];
-    if (!r || (typeof confirm === 'function' && !confirm(t('Remove {name}?', { name: r.name })))) return;
-    deleteRace(r.id); toast(t('Race removed')); redraw();
+    if (r) removeWithUndo('races', r.id, t('Race removed'), redraw);
   });
 }
 

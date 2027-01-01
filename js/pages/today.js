@@ -8,7 +8,7 @@ import { state, save, rev } from '../store.js';
 import { put } from '../merge.js';
 import * as D from '../derive.js';
 import * as F from '../lib/fitness.js';
-import { dayKey } from '../lib/dt.js';
+import { dayKey, daysBetween } from '../lib/dt.js';
 import * as ai from '../ai.js';
 import * as cowork from '../cowork.js';
 import * as E from '../events.js';
@@ -403,6 +403,24 @@ function achievementsPanel(c) {
   </section>`;
 }
 
+// ---------- at a glance: the numbers that matter, as tiles (house standard 33) ----------
+function glance(c) {
+  if (!c.s) return '';
+  const ready = D.readinessToday(state, c.s.tsb), next = split(state, c.now).upcoming[0];
+  const tile = (href, cls, value, label) => html`<a class="tile ${cls}" href="${href}"><b>${value}</b><span>${label}</span></a>`;
+  return html`<div class="tiles glance">
+    ${ready && ready.score != null ? tile('#/vitals', 'measured', Math.round(ready.score), t('Readiness')) : ''}
+    ${c.digest ? tile('#/calendar', 'measured', html`${c.digest.this.km.toFixed(1)}<small class="unit">km</small>`, t('This week')) : ''}
+    ${tile('#/response', 'measured', signed(c.s.tsb), t('Form · TSB'))}
+    ${next ? tile('#/race/' + encodeURIComponent(next[0].id), 'model', next[1] ? fmtTime(next[1].seconds) : '--',
+      `${next[0].name} · ${t.n('{n} day', '{n} days', daysBetween(c.today, next[0].date))}`) : ''}
+  </div>`;
+}
+// On a phone the dashboard opens on its first few panels; the rest wait behind one button.
+const PHONE_PANELS = 5;
+let _all = false;
+const onPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 860px)').matches;
+
 // ---------- the dashboard as panels ----------
 // Every section is a panel {id, title, render(ctx), mount?(el, ctx)}; the athlete hides
 // and reorders them, and the layout syncs as profile.layout = {order, hidden}. A panel
@@ -497,10 +515,15 @@ export function render() {
       <p style="margin-top:12px"><button class="btn btn-quiet" type="button" data-act="layout-reset">${t('Back to the default layout')}</button></p>
     </section>`;
   }
-  return html`${head}${order.filter(id => !hidden.has(id)).map(id => {
+  const shown = order.filter(id => !hidden.has(id));
+  const out = [];
+  for (const id of shown) {
+    if (onPhone() && !_all && out.length >= PHONE_PANELS) break;   // the rest are not even worked out until asked for
     const body = renderPanel(byId.get(id), c);
-    return body.trim() ? html`<div class="dash" data-panel="${id}">${raw(body)}</div>` : '';
-  })}`;
+    if (body.trim()) out.push(html`<div class="dash" data-panel="${id}">${raw(body)}</div>`);
+  }
+  const more = onPhone() && !_all && shown.length > PHONE_PANELS;
+  return html`${head}${glance(c)}${out}${more ? html`<p><button class="btn btn-ghost" type="button" data-act="all-panels" style="width:100%">${t('Show all {n}', { n: shown.length })}</button></p>` : ''}`;
 }
 
 // Report finished runs to the maker's app portal (same-origin localStorage, this
@@ -526,6 +549,8 @@ export function mount(el) {
   const lay = el.querySelector('[data-act="layout"]');
   if (lay) lay.onclick = () => { _edit = !_edit; redraw(); };
   if (_edit) { wireLayout(el, redraw); return; }
+  const all = el.querySelector('[data-act="all-panels"]');
+  if (all) all.onclick = () => { _all = true; redraw(); };
   for (const p of PANELS) {
     const box = p.mount && el.querySelector(`[data-panel="${p.id}"]`);
     if (box) { try { p.mount(box, _ctx); } catch (e) { console.warn('panel mount ' + p.id, e); } }

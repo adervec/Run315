@@ -14,7 +14,8 @@ import * as E from '../explore.js';
 import * as X from '../explorer-route.js';
 import * as BS from '../bitset.js';
 import { tileFor, tileKey } from '../lib/territory.js';
-import { html, pageHead, emptyState, useCss, toast, link, fmtTime } from '../ui.js';
+import { html, pageHead, emptyState, useCss, toast, undoToast, link, fmtTime } from '../ui.js';
+import { put } from '../merge.js';
 import { loadLeaflet, whenGone, token, saveRoute } from '../routemaker.js';
 
 export const title = 'Plan a new-ground run';
@@ -386,11 +387,12 @@ export async function mount(el) {
   on('#pr-save', () => {
     if (!plan || !plan.route) return;
     const name = (el.querySelector('#pr-name')?.value || '').trim() || plan.defaultName;
-    if (Object.values(state.routes || {}).some(r => r.name === name) && !confirm(`Overwrite the saved route "${name}"?`)) return;
+    const was = Object.values(state.routes || {}).find(r => r.name === name);
     try {
       saveRoute(state, { name, profile: plan.profile, rtype: 'p2p', pts: X.libraryPoints(plan.pts, plan.route.coords) });
       save('edit');
-      toast(`Saved “${name}”. Open it from Saved routes.`, 5000);
+      if (was) undoToast(`Saved over “${name}”.`, () => { put(state, 'routes', was.id, was); save('edit'); });
+      else toast(`Saved “${name}”. Open it from Saved routes.`, 5000);
       location.hash = '#/routes';
     } catch (e) { toast('⚠ ' + e.message, 6000); }
   });

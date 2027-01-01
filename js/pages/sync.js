@@ -9,7 +9,7 @@ import * as D from '../derive.js';
 import { importGarmin, importStrava } from '../ingest.js';
 import { setKey, apiKey, MODEL } from '../ai.js';
 import { archivePanel, mountArchive } from '../archive.js';
-import { html, raw, esc, pageHead, ago, toast, useCss, avatar, t } from '../ui.js';
+import { html, raw, esc, pageHead, ago, toast, sure, useCss, avatar, t } from '../ui.js';
 
 export const title = 'Sync & cowork';
 const CSS = `
@@ -29,9 +29,9 @@ const CSS = `
 
 function drivePanel() {
   const c = state.local.cloud || {};
-  return html`<section class="panel"><div class="panel-head"><p class="eyebrow">${t('Google Drive')}</p></div>
+  return html`<section class="panel"><div class="panel-head"><p class="eyebrow">${drive.cloudLabel()}</p></div>
     <p class="panel-note" style="margin:0 0 12px">${t("Phone and desktop share one copy in Drive's private app folder: invisible in your Drive, readable only by this app.")}</p>
-    ${c.enabled ? html`<dl class="kv"><dt>${t('Account')}</dt><dd>${avatar(c.account)}${c.account?.name || t('connected')}</dd>
+    ${c.enabled ? html`<dl class="kv"><dt>${t('Account')}</dt><dd>${avatar(drive.account())}${drive.account()?.name || t('connected')}</dd>
       <dt>${t('Last sync')}</dt><dd>${ago(c.lastSync)}</dd>
       ${c.lastError ? html`<dt>${t('Error')}</dt><dd class="bad">${c.lastError}</dd>` : ''}</dl>
       <div class="row-actions"><button class="btn" data-act="drive-sync">${t('Sync now')}</button><button class="btn btn-ghost" data-act="drive-off">${t('Disconnect')}</button></div>`
@@ -153,7 +153,7 @@ export function mount(el) {
   const redraw = () => { el.innerHTML = String(render()); mount(el); };
   const busy = async (btn, fn, ok) => {
     btn.disabled = true;
-    try { const r = await fn(); if (ok) toast(typeof ok === 'function' ? ok(r) : ok); }
+    try { const r = await (globalThis.appFont?.busy ? appFont.busy(fn()) : fn()); if (ok) toast(typeof ok === 'function' ? ok(r) : ok); }
     catch (e) { toast('⚠ ' + (e.message || e)); console.error(e); }
     finally { redraw(); }
   };
@@ -195,9 +195,9 @@ export function mount(el) {
       },
       rederive: () => busy(b, async () => { const n = await D.deriveAll(state, await streamIds()); save('derive'); return n; }, n => t.n('Re-analysed {n} stream', 'Re-analysed {n} streams', n)),
       demo: () => busy(b, loadDemo, r => t('Demo athlete loaded: {n} activities', { n: r.activities })),
-      wipe: () => {
-        if (!confirm(t('Erase every activity, race, stream and setting Run315 keeps on this device, and disconnect Google Drive?') + '\n\n'
-          + t('The copy in your Google Drive is not touched: reconnect Drive to get it back. Other apps on this site are not affected. This cannot be undone.'))) return;
+      wipe: async () => {
+        if (!(await sure(t('Erase every activity, race, stream and setting Run315 keeps on this device, and disconnect Google Drive?') + '\n\n'
+          + t('The copy in your Google Drive is not touched: reconnect Drive to get it back. Other apps on this site are not affected. This cannot be undone.'), t('Erase')))) return;
         drive.disconnect();
         busy(b, async () => { await eraseDevice(); location.reload(); }, t('Erased'));
       },

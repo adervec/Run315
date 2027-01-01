@@ -5,7 +5,7 @@
 import { responsePanel } from './response.js';
 import { dprimePanel } from '../physio.js';
 import { state, save } from '../store.js';
-import { put, remove } from '../merge.js';
+import { put } from '../merge.js';
 import * as D from '../derive.js';
 import * as F from '../lib/fitness.js';
 import * as RC from '../lib/racecraft.js';
@@ -17,7 +17,7 @@ import { dayKey, addDays, addDayKey, daysBetween } from '../lib/dt.js';
 import { fetchStream } from '../drive.js';
 import { cachedForecast, forecastFor, shouldFetch, defaultLocation } from '../forecast.js';
 import { penalty } from '../lib/weather.js';
-import { html, raw, esc, pageHead, emptyState, fmtTime, fmtPace, signed, toast, useCss, day, t } from '../ui.js';
+import { html, raw, esc, pageHead, emptyState, fmtTime, fmtPace, signed, toast, useCss, day, t, removeWithUndo } from '../ui.js';
 import { fmt } from '../i18n.js';
 import { LANES, parseGoal } from './races.js';
 
@@ -555,7 +555,7 @@ export function mount(el, params = {}) {
     edit({ garmin_id: gid }, gid ? t('Linked. The postmortem below now reads that run.') : t('Unlinked.'));
   });
   on('[data-act="race-delete"]', 'onclick', () => {
-    if (typeof confirm === 'function' && !confirm(t('Remove {name}?', { name: race().name }))) return;
-    remove(state, 'races', id); save('edit'); toast(t('Race removed')); location.hash = '#/races';
+    location.hash = '#/races';
+    removeWithUndo('races', id, t('Race removed'), () => dispatchEvent(new HashChangeEvent('hashchange')));
   });
 }

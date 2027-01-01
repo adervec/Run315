@@ -303,7 +303,7 @@ export async function mount(el) {
   cleanup.push(() => { playing = false; cancelAnimationFrame(raf); });
 
   // ---- recording: the canvas as WebM, from the first day to the last ----
-  let recorder = null;
+  let recorder = null, release = () => {};
   recBtn.onclick = () => {
     if (recorder) { recorder.stop(); return; }
     const MR = window.MediaRecorder;
@@ -315,7 +315,9 @@ export async function mount(el) {
     const chunks = [];
     recorder = new MR(stream, { mimeType, videoBitsPerSecond: 8e6 });
     recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    release = globalThis.appFont?.cloud ? appFont.cloud.hold('recording') : () => {};   // no sync redraw, screen on, until it stops
     recorder.onstop = () => {
+      release();
       stream.getTracks().forEach(t => t.stop());
       recorder = null; recBtn.textContent = 'Record video'; recBtn.classList.remove('on');
       if (!chunks.length) return;
@@ -331,7 +333,7 @@ export async function mount(el) {
     onEnd.push(() => setTimeout(() => { if (recorder) { compose(); setTimeout(() => recorder && recorder.stop(), 1500); } }, 300));
     setPlaying(true);
   };
-  cleanup.push(() => { if (recorder) { try { recorder.ondataavailable = null; recorder.onstop = null; recorder.stop(); } catch { /* done */ } recorder = null; } });
+  cleanup.push(() => { release(); if (recorder) { try { recorder.ondataavailable = null; recorder.onstop = null; recorder.stop(); } catch { /* done */ } recorder = null; } });
 
   return stop;
 }

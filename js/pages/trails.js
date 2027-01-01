@@ -18,13 +18,13 @@
 //   cache `trail-matched`         {activity id: [area ids it was matched against]}, the
 //                                 old trail_matched table: what still needs matching.
 import { state, save, idbGet, idbSet, idbDel, streamIds } from '../store.js';
-import { put, remove } from '../merge.js';
+import { put } from '../merge.js';
 import * as D from '../derive.js';
 import * as TR from '../lib/trails.js';
 import * as BS from '../bitset.js';
 import { fetchStream } from '../drive.js';
 import { dayKey } from '../lib/dt.js';
-import { html, pageHead, day, toast, useCss, polyline } from '../ui.js';
+import { html, pageHead, day, toast, useCss, polyline, removeWithUndo } from '../ui.js';
 import { loadLeaflet, whenGone, token, overpass } from '../routemaker.js';
 
 export const title = 'Trails';
@@ -468,12 +468,10 @@ export async function mount(el) {
   });
   el.querySelectorAll('[data-remove]').forEach(b => b.onclick = async () => {
     const a = state.trailAreas[b.dataset.remove];
-    if (!a || !confirm(`Remove "${a.name}" and its trails?`)) return;
-    remove(state, 'trailAreas', a.id);
-    save('edit');
-    await idbDel('cache', areaKey(a.id)).catch(() => {});
-    toast('Area removed.');
-    redraw();
+    if (!a) return;
+    // The cached trail lines go only once the Undo has passed.
+    const later = setTimeout(() => idbDel('cache', areaKey(a.id)).catch(() => {}), 9000);
+    removeWithUndo('trailAreas', a.id, `Removed "${a.name}".`, () => { if (state.trailAreas[a.id]) clearTimeout(later); redraw(); });
   });
   // Another device loaded this area: fetch the same ways again, keep only the ones the
   // area owns, and match this device's runs against them.

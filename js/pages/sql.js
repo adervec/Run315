@@ -8,7 +8,7 @@
 import { state, save, rev } from '../store.js';
 import * as S from '../sql.js';
 import { renderChart } from '../charts.js';
-import { html, raw, pageHead, toast, useCss, link } from '../ui.js';
+import { html, raw, pageHead, toast, undoToast, useCss, link } from '../ui.js';
 
 export const title = 'SQL console';
 
@@ -211,8 +211,10 @@ export function mount(el) {
   });
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const q = mine()[+b.dataset.del];
-    if (!q || !confirm(`Delete the saved query “${q.name}”?`)) return;
-    setMine(mine().filter((_, i) => i !== +b.dataset.del));
+    if (!q) return;
+    const before = mine();
+    setMine(before.filter((_, i) => i !== +b.dataset.del));
+    undoToast(`Deleted “${q.name}”.`, () => { setMine(before); rerender(); });
     rerender();
   });
   const drop = el.querySelector('#sql-drop-samples');

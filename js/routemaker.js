@@ -11,6 +11,7 @@
    whenGone() and overpass() from here. */
 import { state, save, idbGet, idbSet } from './store.js';
 import { put, remove } from './merge.js';
+import { undoToast } from './ui.js';
 import * as POI from './lib/pois.js';
 
 // ---------- Leaflet, loaded once, lazily, by whichever map page gets there first ----------
@@ -537,15 +538,18 @@ export function routeMaker(root, L) {
     fitPts();
   }
 
-  // ponytail: confirm()/prompt() for intent, status lines for outcomes. A modal of our
-  // own is the upgrade path, but it buys nothing until these get more than one field.
+  // Saving over a route or deleting one happens at once, with Undo (house standard 35).
+  // ponytail: prompt() still asks for the new name; a field of our own when renaming needs more than that.
+  const putBack = r => () => { put(state, 'routes', r.id, r); save('edit'); refreshLibrary(r.id); libStatus(`Put back "${r.name}".`); };
+  const named = n => library.find(r => r.name === n);
   $('save').onclick = () => {
     const name = $('rname').value.trim();
     if (!name) return libStatus('Name the route first.', true);
     if (!pts.length) return libStatus('Add some points first.', true);
-    if (library.some(r => r.name === name) && !confirm(`Overwrite "${name}"?`)) return;
-    store(name, $('profile').value, $('rtype').value,
+    const was = named(name);
+    const id = store(name, $('profile').value, $('rtype').value,
           pts.map(p => ({ lat: p.lat, lon: p.lon })), `Saved "${name}".`);
+    if (was && id !== null) undoToast(`Saved over "${name}".`, putBack(was));
   };
   $('load').onclick = () => {
     const r = selected();
@@ -566,7 +570,7 @@ export function routeMaker(root, L) {
     if (!r) return libStatus('Pick a saved route first.', true);
     const nn = (prompt('New name:', r.name) || '').trim();
     if (!nn || nn === r.name) return;
-    if (library.some(x => x.name === nn) && !confirm(`Overwrite "${nn}"?`)) return;
+    const was = named(nn);
     // ponytail: rename = save under the new name, then delete the old record. It keeps
     // the verbs at three, and a rename synced to the phone is just those two edits.
     const id = store(nn, r.profile, r.rtype, r.pts, `Renamed to "${nn}".`);
@@ -574,15 +578,16 @@ export function routeMaker(root, L) {
     if (id !== r.id) { try { deleteRoute(state, r.id); save('edit'); } catch { /* already gone */ } }
     if ($('rname').value.trim() === r.name) $('rname').value = nn;
     refreshLibrary(id);
+    if (was) undoToast(`Saved over "${nn}".`, () => { put(state, 'routes', r.id, r); putBack(was)(); });   // both routes as they were
   };
   $('delr').onclick = () => {
     const r = selected();
     if (!r) return libStatus('Pick a saved route first.', true);
-    if (!confirm(`Delete "${r.name}"?`)) return;
     try { deleteRoute(state, r.id); save('edit'); }
     catch (err) { return libStatus(`Delete failed: ${err.message}`, true); }
     refreshLibrary();
     libStatus(`Deleted "${r.name}".`);
+    undoToast(`Deleted "${r.name}".`, putBack(r));
   };
 
   // --- GPX in ---

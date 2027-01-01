@@ -87,7 +87,8 @@ function parseHash() {
 function syncDot() {
   const c = state.local.cloud || {};
   if (!c.enabled) return html`<span class="dot"></span>${t('Not syncing')}`;
-  return c.lastError ? html`<span class="dot err"></span>${avatar(c.account)}${t('Sync error')}` : html`<span class="dot ok"></span>${avatar(c.account)}${t('Drive synced')}`;
+  const who = avatar(drive.account());
+  return c.lastError ? html`<span class="dot err"></span>${who}${t('Sync error')}` : html`<span class="dot ok"></span>${who}${t('Drive synced')}`;
 }
 function renderNav(current) {
   const nav = document.getElementById('nav');
@@ -110,6 +111,12 @@ async function route(quiet = false) {
   document.getElementById('nav').classList.remove('open');
   renderNav(DETAIL[r] ? (r === 'race' ? 'races' : 'activities') : r);
   const main = document.getElementById('page');
+  // House standard 34: a page that takes longer than a blink shows the working bar (font.js) until it is drawn.
+  let drawn;
+  if (globalThis.appFont?.busy) appFont.busy(new Promise(r => { drawn = r; })).catch(() => {});
+  try { await draw(seq, page, params, main, quiet); } finally { if (drawn) drawn(); }
+}
+async function draw(seq, page, params, main, quiet) {
   let mod;
   try { mod = await import(`./pages/${page}.js`); }
   catch (e) { main.innerHTML = `<section class="panel"><p>${esc(t('That page did not load: {error}', { error: e.message }))}</p></section>`; console.error(e); logError(e, 'load ' + page); return; }
@@ -125,6 +132,39 @@ async function route(quiet = false) {
   if (!quiet) window.scrollTo(0, 0);
 }
 export const rerender = () => route(true);
+
+// House standard 43: the same keys in every app. Never while typing in a field.
+// i18n-keys: Keyboard | Show this list | Search this page | Close, or go back | Open a section
+const KEYS = [['?', 'Show this list'], ['/', 'Search this page'], ['Esc', 'Close, or go back'], ['1 – 5', 'Open a section']];
+function showKeys() {
+  if (document.querySelector('dialog.keys')) return;
+  const d = document.createElement('dialog'); d.className = 'sure keys';
+  d.innerHTML = String(html`<p class="eyebrow">${t('Keyboard')}</p><dl class="kv">${KEYS.map(([k, what]) => html`<dt><kbd>${k}</kbd></dt><dd>${t(what)}</dd>`)}</dl>
+    <div class="sure-row"><button class="btn" type="button">${t('Close')}</button></div>`);
+  d.querySelector('button').onclick = () => d.close();
+  d.onclose = () => d.remove();
+  document.body.appendChild(d); d.showModal();
+}
+function onKey(e) {
+  const el = e.target, typing = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;   // an open dialog handles its own Esc
+  if (e.key === 'Escape') {
+    const nav = document.getElementById('nav');
+    if (nav.classList.contains('open')) nav.classList.remove('open');
+    else if (typing) el.blur();
+    else if (parseHash().params.id) history.back();
+    return;
+  }
+  if (typing) return;
+  if (e.key === '?') { e.preventDefault(); showKeys(); }
+  else if (e.key === '/') {
+    const box = document.querySelector('#page input[type="search"], #page input[type="text"], #page textarea');
+    if (box) { e.preventDefault(); box.focus(); }
+  } else if (/^[1-5]$/.test(e.key)) {
+    const tab = document.querySelectorAll('#tabbar a')[+e.key - 1] || (e.key === '5' && document.getElementById('more'));
+    if (tab) tab.click();
+  }
+}
 
 // House standard 24: the theme is font.js's (one list for every app). A choice made in Run315's old
 // three-way switch moves over once, then the old setting goes.
@@ -153,6 +193,10 @@ async function boot() {
     else if (why === 'cloud-meta') renderNav(parseHash().route);
   });
   addEventListener('hashchange', () => route());
+  addEventListener('keydown', onKey);
+  // the account picture (font.js): redraw the nav's copy when it arrives, and a tap on it opens the sync settings
+  document.addEventListener('app-account-change', () => renderNav(parseHash().route));
+  document.addEventListener('app-account-click', () => { location.hash = '#/sync'; });
   // charts and maps read the palette when they draw: redraw in the new theme
   document.addEventListener('app-theme-change', () => route(true));
   await route();

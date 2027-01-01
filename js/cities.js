@@ -490,12 +490,14 @@ export async function refetchGeo(id, { overpass = defaultOverpass } = {}) {
   return geo;
 }
 
-export async function removeArea(id) {
-  if (!state.cities || !state.cities[id]) return;
+// The area goes at once; its cached lines go once the Undo has passed. -> undo(), or null when there was nothing.
+export function removeArea(id) {
+  const rec = state.cities && state.cities[id];
+  if (!rec) return null;
   remove(state, 'cities', id);
   save('edit');
-  await idbDel('cache', geoKey(id)).catch(() => {});
-  await idbDel('cache', matchedKey(id)).catch(() => {});
+  const later = setTimeout(() => { for (const k of [geoKey(id), matchedKey(id)]) idbDel('cache', k).catch(() => {}); }, 9000);
+  return () => { clearTimeout(later); put(state, 'cities', id, rec); save('edit'); };
 }
 
 // This device's best track for an activity: the stream when it is here, else the thinned

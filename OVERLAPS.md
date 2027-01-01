@@ -4,7 +4,7 @@ Places where this app and another app, or the hub, hold the same data, do the sa
 feed each other (house standard 27). Written down, not acted on: building one is the maker's call,
 after a plan. The hub's register is `../CoworkSyncHub/OVERLAPS.md`.
 
-Reviewed: 2026-11-21
+Reviewed: 2027-01-01
 
 ## Seen from the hub's register
 
@@ -15,6 +15,8 @@ Reviewed: 2026-11-21
 - [planned] GymTracker + Run315 + CelebrityCrusher + BlackMirrorBikeRide + BodybuildingProgressCoach + hub: the hub compiles one de-duplicated activity list and gives credit by what each activity was (from the hub register)
 
 ## Seen from Run315
+
+- [idea] Run315 + AI runner + hub (the cowork FAIL, standard 3): Run315's cowork still uses the retired folder method, and it cannot simply move to cowork.mount. The garmin and strava channels run Python exporters on the desktop and bring back per-second streams (replies of many MB); the runner answers with no tools and a 1.5 MB request limit, and the other channels tell the agent to open app-export.json and data/streams/, which a cloud request cannot carry -> the runner grows a job that writes each activity's stream (and laps, weather, the daily sweep) to the shared folder for Run315 to read; the six question channels (analysis, coach, pod, datareview, races, run-review) move to cowork.mount with requests that carry BRIEF.md and the 6-week digest instead of pointing at files; then the folder code goes. Needs the maker's yes and hub work first: removing the folder today would cut off the app's data.
 
 - [idea] Run315 + AI runner: `shared-activities.json` and `shared-body.json` now exist (owned by the runner) while Run315 still fetches Garmin and Strava through its own garmin and strava cowork channels -> Run315 reads the shared feed for the activity list and keeps its own channels only for what the feed leaves out (per-second streams, laps, weather, Garmin's daily sweep and nights)
 - [idea] Run315 + hub ledger: Run315 logs each imported Garmin or Strava run with `appFont.logSession` (js/pages/today.js reportToPortal), but standard 25 now says an app that only analyses those runs should not -> stop logging once the `ledger` check exempts analysis-only apps

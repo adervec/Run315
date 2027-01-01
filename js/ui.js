@@ -8,6 +8,8 @@ export { fmtTime, fmtPace };
 // ---- languages (house standard 20): t() lives in js/i18n.js so the analysis modules can use it ----
 import { t, fmt, showDate } from './i18n.js';
 export { t };
+import { state, save } from './store.js';
+import { put, remove } from './merge.js';
 
 // ---- templating: html`...` escapes every interpolation unless it is raw() or another html`` ----
 class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -106,11 +108,38 @@ export function emptyState(title, body, actions) {
   return html`<section class="panel empty-state"><h2>${title}</h2><p>${body}</p>${actions || ''}</section>`;
 }
 let _toastTimer;
-export function toast(msg, ms = 3200) {
+// action: { label, run } adds one button to the message (Undo).
+export function toast(msg, ms = 3200, action) {
   let el = document.querySelector('.toast');
   if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
   el.textContent = msg; el.hidden = false;
+  if (action) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = action.label;
+    b.onclick = () => { el.hidden = true; action.run(); };
+    el.appendChild(b);
+  }
   clearTimeout(_toastTimer); _toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+// House standard 35: undo, not "are you sure?". The change has already happened; Undo stays 8 seconds.
+export const undoToast = (msg, undo) => toast(msg, 8000, { label: t('Undo'), run: undo });
+// Delete one synced record at once. Undo puts it back as a newer edit, which beats the tombstone on every device.
+// ponytail: no 30-day trash page; a tombstone here is only a time. Keep the deleted record beside it when one is wanted.
+export function removeWithUndo(coll, id, msg, redraw = () => {}) {
+  const rec = state[coll] && state[coll][id];
+  if (!rec) return;
+  remove(state, coll, id); save('edit');
+  undoToast(msg, () => { put(state, coll, id, rec); save('edit'); redraw(); });
+  redraw();
+}
+// The one question still asked (erasing everything, or a change that cannot be undone): a real dialog, never confirm().
+export function sure(message, okLabel) {
+  return new Promise(res => {
+    const d = document.createElement('dialog'); d.className = 'sure';
+    d.innerHTML = String(html`<p>${message}</p><div class="sure-row"><button class="btn btn-ghost" type="button" value="">${t('Cancel')}</button><button class="btn" type="button" value="yes">${okLabel}</button></div>`);
+    d.querySelectorAll('button').forEach(b => { b.onclick = () => d.close(b.value); });
+    d.onclose = () => { d.remove(); res(d.returnValue === 'yes'); };
+    document.body.appendChild(d); d.showModal();
+  });
 }
 // Inject a page's own CSS once.
 const _css = new Set();

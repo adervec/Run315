@@ -9,7 +9,9 @@ const RIDES = /cycl|biking|ride/;
 // The filter buttons show their key through t():
 // i18n-keys: all | runs | rides | other
 const FILTERS = { all: () => true, runs: a => RUN_TYPES.has(a.type), rides: a => RIDES.test(a.type), other: a => !RUN_TYPES.has(a.type) && !RIDES.test(a.type) };
-let filter = 'all', limit = 100;
+// A phone gets a page at a time it can thumb through; a desktop a longer one.
+const PAGE = typeof matchMedia === 'function' && matchMedia('(max-width: 860px)').matches ? 30 : 100;
+let filter = 'all', limit = PAGE;
 
 const CSS = `
 .act-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -50,7 +52,7 @@ export function render() {
 }
 
 export function mount(el) {
-  el.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { filter = b.dataset.filter; limit = 100; rerender(el); });
+  el.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { filter = b.dataset.filter; limit = PAGE; rerender(el); });
   const more = el.querySelector('#more-acts');
   if (more) more.onclick = () => { limit += 100; rerender(el); };
 }
