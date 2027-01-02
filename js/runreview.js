@@ -7,7 +7,6 @@
 //   reply    run-review-output -> { reviews: [{ sessionId, grade, summary, strengths, fixes, next }] }
 //   stored   state.runReviews[activity id] (synced), shown on the activity page; undo removes it
 import { put } from './merge.js';
-import { hasStream } from './store.js';
 import * as D from './derive.js';
 import * as F from './lib/fitness.js';
 import { dayKey } from './lib/dt.js';
@@ -56,7 +55,6 @@ async function digest(st, a, ctx) {
       strava: a.strava || null,
     },
     splits,
-    stream: (await hasStream(a.id)) ? `../data/streams/${a.id}.json` : null,
   };
 }
 
@@ -119,7 +117,7 @@ export const INSTRUCTIONS = `## kind: \`run-review-output\` — grade each sessi
 
 **Run this channel last**, after \`garmin\` and \`strava\` have been answered and imported, so the sessions are complete.
 
-- \`context.json\` → \`sessions\`: each finished run or ride the app has not had reviewed (or that changed since). Each carries the app's own grading under \`app\` (load, aerobic drift, efficiency against the 90-day median, time in heart-rate zones, intervals, durability, stops, climb, HR recovery, power, best efforts, Strava's numbers), the km \`splits\`, the night before (\`night\`), the weather, the athlete's own \`journal\` (RPE 1–10, feel 1–5, note) and, when there is one, \`stream\`: the per-second file to compute from. \`history\` is the last 12 sessions for trend; \`form\` is fitness / fatigue / form today.
+- \`context.json\` → \`sessions\`: each finished run or ride the app has not had reviewed (or that changed since). Each carries the app's own grading under \`app\` (load, aerobic drift, efficiency against the 90-day median, time in heart-rate zones, intervals, durability, stops, climb, HR recovery, power, best efforts, Strava's numbers), the km \`splits\`, the night before (\`night\`), the weather and the athlete's own \`journal\` (RPE 1–10, feel 1–5, note). \`history\` is the last 12 sessions for trend; \`form\` is fitness / fatigue / form today.
 - **Rubric.** First decide what the session was for (easy, long, tempo or threshold, intervals, race, recovery, commute) from its shape, the name and the journal. Then grade it **A+ to F against that purpose**, weighing: (1) execution: intensity where the purpose wants it (zones, pace, power; an easy run that drifted into tempo is a B at best); (2) pacing: splits and how the second half compared with the first; (3) aerobic control: drift under 5% is good on steady running, over 10% is a flag unless heat or hills explain it; (4) durability late in long runs; (5) intervals: rep-to-rep consistency and recoveries; (6) load against the history and today's form, and against the night before; (7) conditions: credit heat, wind and climbing honestly.
 - Cite the numbers. Agree or disagree with the app's numbers explicitly when it matters, and say why. One review per session in \`sessions\`; never invent a \`sessionId\`.
 - The athlete reviews every grade before it is stored, and it is shown beside the app's numbers, never instead of them. No medical advice.

@@ -4,7 +4,10 @@
       "Deleting a question, race, route, experiment or map area now happens at once, with Undo for a few seconds, instead of asking \"Are you sure?\".",
       "Sync is quicker and safer: it only downloads when something changed, it never replaces newer data from another device, and it waits while an archive import or a recording is running.",
       "Easier on a phone: bigger buttons, and the section list is a grid of tiles.",
-      "A thin bar along the top shows when a page is still working. On a keyboard, press ? for the list of keys."
+      "A thin bar along the top shows when a page is still working. On a keyboard, press ? for the list of keys.",
+      "AI cowork no longer needs a folder on a desktop browser. Requests go to your own cloud folder and the AI runner on your computer answers them, so Garmin and Strava arrive, and questions get answered, on your phone too. Press \"Use my cloud\" once on Sync & cowork.",
+      "Questions sent to the cowork agent are now answered from the app's brief and your last six weeks. For older history or second-by-second detail, ask with your own API key.",
+      "The races channel that read your email is gone: add and update races by hand."
   ] },
   { "date": "2026-11-22", "items": [
       "The heatmap's colour key is now in your language too."

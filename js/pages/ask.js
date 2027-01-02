@@ -98,14 +98,12 @@ const everyDays = r => Math.max(1, +r.everyDays || 7);
 const reviews = () => Object.values(state.reviews).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 
 function statusLine() {
-  const cw = state.local.cowork?.enabled, key = !!ai.apiKey(), cloud = state.local.cloud?.enabled;
+  const cw = cowork.on(), key = !!ai.apiKey();
   if (!cw && !key) return html`<p class="ask-status">${t('Nothing on this device answers questions yet.')}
-    ${cloud ? t('Questions you ask here still travel through Drive to a desktop that runs the cowork folder.') + ' ' : ''}
-    <a class="quiet-link" href="#/sync">${t('Set up the cowork folder or add an API key →')}</a></p>`;
+    <a class="quiet-link" href="#/sync">${t('Set up AI cowork or add an API key →')}</a></p>`;
   const bold = (sentence, b) => raw(esc(sentence).replace('\u0001', '<b>' + esc(b) + '</b>'));
   return html`<p class="ask-status">
-    ${cw ? bold(t("{on} ({folder}): queued questions are answered on the agent's next sweep, from every stream and the full export.",
-      { on: '\u0001', folder: state.local.cowork.folderName || t('folder') }), t('Cowork folder on')) : ''}
+    ${cw ? bold(t("{on}: queued questions are answered by your AI runner, from the app's brief and the last six weeks.", { on: '\u0001' }), t('AI cowork on')) : ''}
     ${cw && key ? ' ' : ''}
     ${key ? bold(t("{on}: “Answer now” asks Claude directly, from the app's own brief.", { on: '\u0001' }), t('API key on this device')) : ''}
   </p>`;
@@ -310,7 +308,7 @@ export function mount(el) {
     if (standing && !(every >= 1 && every <= 90)) { toast(t('Ask again every 1 to 90 days.')); return; }
     const id = cowork.ask(q, note, standing ? { standing: true, everyDays: every } : {});
     const now = ev.submitter?.dataset.mode === 'now';
-    if (!now) toast(state.local.cowork?.enabled ? t('Queued: the cowork agent answers on its next sweep.') : t('Queued for the cowork agent.'));
+    if (!now) toast(cowork.on() ? t('Queued: the cowork agent answers on its next sweep.') : t('Queued for the cowork agent.'));
     redraw(el, false);
     if (now) answerNow(el, id);
   };

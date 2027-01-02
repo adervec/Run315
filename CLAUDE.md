@@ -11,6 +11,7 @@ GymTracker315 is the flagship fitness app. Run315 is its companion for cardio: i
 For this app:
 - Check the standards: `node ../CoworkSyncHub/standards.mjs run315 -v`. Keep it all `ok` before pushing.
 - Sync test: `node ../CoworkSyncHub/sync-check.mjs Run315 --dir .` (uses `sync-recipe.mjs`; run it after touching `js/drive.js` or `js/merge.js`)
+- Cowork: `js/cowork.js` on the shared cloud panel (`cowork.mount`). The garmin and strava channels are `fetch` channels, answered by the runner's own exporters in `../CoworkSyncHub/fetchers/`; the AI channels carry their own evidence, because the runner's AI has no files.
 - Test: `npm run lint && npm test` (tests pin TZ=UTC via test/tz.mjs; pin a zone explicitly to test local days)
 - Deploy: push to main: pages.yml tests, publishes, live-checks and tags
 - Work on `main`, push your own work when it passes, and add user-visible changes to `whatsnew.json`.

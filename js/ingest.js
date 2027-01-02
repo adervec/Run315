@@ -1,5 +1,5 @@
-// Garmin and Strava, in: the importers for the cowork replies tools/garmin-export.py and
-// tools/strava-export.py write (or an agent writes in the same shape). Pure apart from
+// Garmin and Strava, in: the importers for the cowork replies the AI runner's fetchers
+// (CoworkSyncHub/fetchers/garmin-export.py, strava-export.py) write (or an agent writes in the same shape). Pure apart from
 // the `putStream` callback, so node can test them.
 //
 // One run recorded by the watch and uploaded to Strava is one activity, not two. Garmin

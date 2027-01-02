@@ -79,14 +79,14 @@ function card(p, i, rec, cond) {
 }
 
 function askButtons(rec) {
-  const folder = !!(state.local.cowork && state.local.cowork.enabled);
+  const folder = cowork.on();
   return html`<div class="pod-actions">
     <button class="${rec ? 'btn btn-ghost' : 'btn'}" type="button" data-act="ask">${rec ? t('Ask the agent again') : t('Ask the agent')}</button>
     ${apiKey() ? html`<button class="btn btn-ghost" type="button" data-act="plan-now">${rec ? t('Re-plan now') : t('Plan it now')}</button>` : ''}
   </div>
   ${!folder ? html`<p class="stat-hint">${withLink(apiKey()
-    ? t('The agent reads its request from the cowork folder — set one up on {link}, or plan it now with your own key.', { link: '\u0001' })
-    : t('The agent reads its request from the cowork folder — set one up on {link}, or add your own Anthropic key there to plan it from here.', { link: '\u0001' }),
+    ? t('The agent answers through AI cowork — set it up on {link}, or plan it now with your own key.', { link: '\u0001' })
+    : t('The agent answers through AI cowork — set it up on {link}, or add your own Anthropic key there to plan it from here.', { link: '\u0001' }),
   `<a class="quiet-link" href="#/sync">${esc(t('Sync & cowork'))}</a>`)}</p>` : ''}`;
 }
 
@@ -238,10 +238,10 @@ export function mount(el) {
   });
 
   on('[data-act="ask"]', 'onclick', async ev => {
-    if (!cowork.supported() || !(state.local.cowork && state.local.cowork.enabled)) { toast(t('Set up the cowork folder on Sync & cowork first.')); return; }
+    if (!cowork.on()) { toast(t('Set up AI cowork on Sync & cowork first.')); return; }
     ev.currentTarget.disabled = true;
-    const ok = await cowork.exportNow(false);
-    toast(ok ? t('Request written to pod/ in the cowork folder. The reply lands here.') : t('Could not write the request — see Sync & cowork.'));
+    const ok = await cowork.pushNow('pod').catch(() => false);
+    toast(ok ? t('Request sent. The reply lands here.') : t('Could not write the request — see Sync & cowork.'));
     if (el.isConnected) redraw();
   });
   on('[data-act="plan-now"]', 'onclick', async ev => {
@@ -277,8 +277,8 @@ export function mount(el) {
     state.profile = { ...state.profile, podOptions, home, u: new Date().toISOString() };
     save('edit');
     if (JSON.stringify(prevHome) !== JSON.stringify(home)) _wxError = null;
-    // The agent reads options from the request, so rewrite it when there is a folder (as GymTracker does).
-    if (state.local.cowork && state.local.cowork.enabled) cowork.exportNow(true).catch(() => {});
+    // The agent reads options from the request, so rewrite it (as GymTracker does).
+    cowork.pushNow('pod').catch(() => {});
     toast(t('Options saved.')); redraw();
   });
 }

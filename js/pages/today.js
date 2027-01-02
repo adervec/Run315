@@ -568,7 +568,7 @@ export function mount(el) {
   if (rev) rev.onclick = async () => {
     if (!ai.apiKey()) {
       // No key: the coach channel writes the review on its next pass.
-      if ((state.local.cowork || {}).enabled) cowork.exportNow(false).catch(() => {});
+      cowork.pushNow('coach').catch(() => {});
       toast(t('Queued for the cowork coach channel: the review lands here when the agent replies.'));
       return;
     }

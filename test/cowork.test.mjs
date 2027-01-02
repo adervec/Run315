@@ -1,128 +1,101 @@
-// The cowork round trip against an in-memory folder: requests out, a Garmin reply and a
-// dead letter in, imported once, moved to processed/, and the next request asks for less.
+// The cowork round trip as the shared panel drives it (cowork.mount's config): requests out, a
+// Garmin reply previewed, partly applied and undone, and the next request asks for less. No folder.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as store from '../js/store.js';
 import * as cowork from '../js/cowork.js';
 import { demoGarminPayload } from '../js/demo.js';
 
-// Just enough of the File System Access API.
-class Dir {
-  constructor(name) { this.name = name; this.kind = 'directory'; this.kids = new Map(); }
-  async getDirectoryHandle(n, o) { if (!this.kids.has(n)) { if (!o?.create) throw new Error('NotFound ' + n); this.kids.set(n, new Dir(n)); } return this.kids.get(n); }
-  async getFileHandle(n, o) { if (!this.kids.has(n)) { if (!o?.create) throw new Error('NotFound ' + n); this.kids.set(n, new File_(n)); } return this.kids.get(n); }
-  async removeEntry(n) { this.kids.delete(n); }
-  async *entries() { yield* this.kids.entries(); }
-  async queryPermission() { return 'granted'; }
-}
-class File_ {
-  constructor(name) { this.name = name; this.kind = 'file'; this.text_ = ''; }
-  async createWritable() { const f = this; let buf = ''; return { write: async t => { buf += t; }, close: async () => { f.text_ = buf; } }; }
-  async getFile() { return { size: this.text_.length, text: async () => this.text_ }; }
-}
-const read = async (root, path) => { let d = root; const parts = path.split('/'); const f = parts.pop(); for (const p of parts) d = await d.getDirectoryHandle(p); return (await d.getFileHandle(f)).text_; };
-const put = async (root, path, text) => { let d = root; const parts = path.split('/'); const f = parts.pop(); for (const p of parts) d = await d.getDirectoryHandle(p, { create: true }); const w = await (await d.getFileHandle(f, { create: true })).createWritable(); await w.write(text); await w.close(); };
+const reply = (kind, requestHash, payload) => ({ protocol: 'run315-cowork', protocolVersion: 1, kind, requestHash, payload });
+const ctxOf = async (key, now) => (await cowork.requestFiles(key, now))[key + '/context.json'];
 
 test('requests out, replies in, once', async c => {
-  c.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 9, 24, 20) });   // the demo runs below end that day; recent.json only holds the last 42
+  const NOW = new Date(2026, 9, 24, 20);
+  c.mock.timers.enable({ apis: ['Date'], now: NOW });   // the demo runs below end that day; the digest only holds the last 42
   await store.loadState();
-  const root = new Dir('Run315 cowork');
-  await store.idbSet('kv', 'coworkFolder', root);
-  store.state.local.cowork = { enabled: true, folderName: root.name };
+  const cfg = cowork.mountConfig(), ch = cfg.channels;
 
-  assert.ok(await cowork.exportNow(false));
-  const manifest = JSON.parse(await read(root, 'cowork.json'));
-  assert.deepEqual(manifest.channels.map(c => c.name), ['garmin', 'strava', 'analysis', 'coach', 'pod', 'datareview', 'races', 'run-review']);
-  const ctx = JSON.parse(await read(root, 'garmin/context.json'));
+  assert.deepEqual(cfg.manifest.channels.map(c => c.name), ['garmin', 'strava', 'analysis', 'coach', 'pod', 'datareview', 'run-review']);
+  assert.deepEqual(cfg.manifest.channels.filter(c => c.fetch).map(c => c.fetch), ['garmin', 'strava'], 'the runner fetches these; no model');
+  const ctx = await ctxOf('garmin', NOW);
   assert.equal(ctx.payload.lastActivityStart, null);                      // empty device: ask for everything
-  assert.match(await read(root, 'BRIEF.md'), /No activities yet/);
+  assert.equal(ctx.payload.asOf, '2026-10-24T18');
+  const later = await ctxOf('garmin', new Date(2026, 9, 24, 23));
+  assert.equal(later.payload.asOf, '2026-10-24T21', 'a new request every three hours, so the runner looks again');
+  assert.equal(later.requestHash, ctx.requestHash, 'but the same question: a waiting reply stays valid');
+  assert.match((await cfg.brief()).markdown, /No activities yet/);
+  assert.deepEqual(await cowork.requestFiles('analysis', NOW), {}, 'nothing asked: no request, so no AI call');
+  assert.match(cowork.instructions('garmin'), /never with a model/);
+  assert.match(cowork.instructions('coach'), /no files and no tools/);
+  assert.doesNotMatch(cowork.CHANNELS.map(c => cowork.instructions(c.key)).join(''), /app-export|data\/streams|inbox\//, 'no instruction points at a file the AI cannot open');
 
-  // The agent answers: a Garmin export, and a strava dead letter.
-  await put(root, 'garmin/inbox/output-2026-10-24.json', JSON.stringify({ protocol: 'run315-cowork', protocolVersion: 1,
-    kind: 'garmin-output', requestHash: ctx.requestHash, payload: demoGarminPayload(new Date(2026, 9, 24, 9)) }));
-  await put(root, 'strava/inbox/error-2026-10-24.json', JSON.stringify({ reason: 'not authorised: run strava-export.py --auth' }));
-
-  // Review is on by default: the reply waits, listed by part, and nothing has changed yet.
-  assert.equal(await cowork.pollAll(true), 0);
+  // The runner's fetcher answers. Review: the reply is listed by part, and nothing has changed yet.
+  const g = reply('garmin-output', ctx.requestHash, demoGarminPayload(new Date(2026, 9, 24, 9)));
+  const rows = await ch.garmin.preview(g);
+  assert.deepEqual(rows.map(r => r.id), ['activities', 'days', 'gear']);
+  assert.match(rows[0].label, /^Activities: \d+ new, 0 updated$/);
   assert.equal(Object.keys(store.state.activities).length, 0);
-  const [rev] = cowork.pendingReviews();
-  assert.equal(rev.channel, 'garmin');
-  assert.deepEqual(rev.rows.map(r => r.id), ['activities', 'days', 'gear']);
-  assert.match(rev.rows[0].label, /^Activities: \d+ new, 0 updated$/);
-  assert.equal(await cowork.pollAll(true), 0);                            // still waiting, not listed twice
-  assert.equal(cowork.pendingReviews().length, 1);
-  assert.equal(cowork.panelData().channels.find(c => c.channel === 'garmin').review, true);
+  assert.throws(() => ch.coach.preview(g), /takes coach-output/, 'a reply of another kind is refused on a channel');
+  assert.throws(() => ch.garmin.preview({ protocol: 'something-else', kind: 'garmin-output', payload: {} }), /protocol/);
 
   // Take the activities and days, leave the gear.
-  const applied = await cowork.approve(rev.key, ['activities', 'days']);
-  assert.ok(applied.handled && applied.undoKey);
+  const applied = await ch.garmin.apply(g, ['activities', 'days']);
+  assert.ok(applied.undo && /activities/.test(applied.summary));
   assert.equal(Object.keys(store.state.gear).length, 0);
-  assert.equal(cowork.pendingReviews().length, 0);
   assert.ok(Object.keys(store.state.activities).length > 300);
   assert.ok(Object.keys(store.state.derived).length > 200, 'streams analysed on import');
-  const garminDir = await root.getDirectoryHandle('garmin');
-  assert.equal([...(await garminDir.getDirectoryHandle('inbox')).kids.keys()].length, 0);
-  assert.ok((await garminDir.getDirectoryHandle('processed')).kids.has('output-2026-10-24.json'));
-  assert.ok(cowork.runs().some(r => /agent reported: not authorised/.test(r.note)));
+  assert.deepEqual(await ch.garmin.apply(g, []), { summary: 'nothing ticked' });
 
-  // The import re-exported: the next request starts from the newest activity, and streams are on disk.
-  const next = JSON.parse(await read(root, 'garmin/context.json'));
+  // The next request starts from the newest activity and is a different question.
+  const next = await ctxOf('garmin', NOW);
   assert.ok(next.payload.lastActivityStart && next.payload.needDetail.length === 0);
-  assert.ok((await root.getDirectoryHandle('data')).kids.size === 1);
-  assert.ok((await (await root.getDirectoryHandle('data')).getDirectoryHandle('streams')).kids.size > 200);
+  assert.notEqual(next.requestHash, ctx.requestHash);
 
-  // A second poll finds nothing new.
-  assert.equal(await cowork.pollAll(true), 0);
-
-  // A question round-trips through the analysis channel.
+  // A question round-trips through the analysis channel; its request carries its own evidence and fits the runner.
   const id = cowork.ask('Is my decoupling improving?');
-  await cowork.exportNow(false);
-  // The brief's digest carries the imported runs and says when Garmin last landed.
-  const recent = JSON.parse(await read(root, 'recent.json')).payload;
-  assert.ok(recent.activities.length > 0 && Object.keys(recent.days).length > 0);
-  assert.ok(recent.freshness.lastImport.garmin);
-  const actx = JSON.parse(await read(root, 'analysis/context.json'));
+  const files = await cowork.requestFiles('analysis', NOW), actx = files['analysis/context.json'];
   assert.equal(actx.payload.requests[0].id, id);
-  await put(root, 'analysis/inbox/output-a.json', JSON.stringify({ protocol: 'run315-cowork', protocolVersion: 1,
-    kind: 'analysis-output', requestHash: actx.requestHash, payload: { answers: [{ id, answer: 'Yes: 12% to 9%.' }] } }));
-  cowork.setReview('analysis', false);                                     // switched to automatic for this channel
-  await cowork.pollAll(true);
+  assert.ok(actx.payload.brief && actx.payload.recent.activities.length > 0 && Object.keys(actx.payload.recent.days).length > 0);
+  assert.ok(actx.payload.recent.freshness.lastImport.garmin, 'the digest says when Garmin last landed');
+  for (const k of ['analysis', 'coach', 'pod', 'run-review']) {
+    const f = await cowork.requestFiles(k, NOW), size = Object.values(f).reduce((n, v) => n + (typeof v === 'string' ? v : JSON.stringify(v, null, 2)).length, 0);
+    assert.ok(size > 0 && size < 1_000_000, `${k}: ${size} characters is inside the runner's 1.5 million`);
+  }
+  assert.deepEqual(await cowork.requestFiles('analysis', new Date(2026, 9, 24, 21)), files, 'the same data asks the same thing: nothing to answer twice');
+  await ch.analysis.apply(reply('analysis-output', actx.requestHash, { answers: [{ id, answer: 'Yes: 12% to 9%.' }] }), null);   // review off: everything
   assert.equal(store.state.analysisRequests[id].status, 'answered');
 
   // The AI grades sessions beside the app's own numbers: request, reviewed reply, panel, undo.
   const { runReviewContext, runReviewPanel } = await import('../js/runreview.js');
-  const rctx = await runReviewContext(store.state, new Date(2026, 9, 24, 20));
+  const rctx = await runReviewContext(store.state, NOW);
   assert.ok(rctx.sessions.length > 0 && rctx.sessions.length <= 5 && rctx.history.length === 12);
   const s0 = rctx.sessions[0];
-  assert.ok(s0.app && 'load' in s0.app && 'aerobic_drift_pct' in s0.app && s0.sessionHash);
-  assert.ok(s0.stream === null || s0.stream.startsWith('../data/streams/'));
-  await put(root, 'run-review/inbox/output-r.json', JSON.stringify({ protocol: 'run315-cowork', protocolVersion: 1, kind: 'run-review-output',
-    payload: { reviews: [{ sessionId: s0.sessionId, grade: 'B+', summary: 'Steady <b>aerobic</b> run.', strengths: ['Even splits'], fixes: ['Start slower'], next: ['Same again'] },
-      { sessionId: 'nope', grade: 'A', summary: 'invented' }] } }));
-  await cowork.pollAll(true);
-  const rr = cowork.pendingReviews().find(p => p.channel === 'run-review');
-  assert.equal(rr.rows.length, 2);
-  assert.match(rr.rows[0].label, /: B\+$/);
-  const rapplied = await cowork.approve(rr.key, rr.rows.map(r => r.id));
-  assert.match(rapplied.note, /1 session review, 1 skipped/);
+  assert.ok(s0.app && 'load' in s0.app && 'aerobic_drift_pct' in s0.app && s0.sessionHash && !('stream' in s0));
+  const rr = reply('run-review-output', null, { reviews: [{ sessionId: s0.sessionId, grade: 'B+', summary: 'Steady <b>aerobic</b> run.', strengths: ['Even splits'], fixes: ['Start slower'], next: ['Same again'] },
+    { sessionId: 'nope', grade: 'A', summary: 'invented' }] });
+  const rrows = await ch['run-review'].preview(rr);
+  assert.equal(rrows.length, 2);
+  assert.match(rrows[0].label, /: B\+$/);
+  const rapplied = await ch['run-review'].apply(rr, rrows.map(r => r.id));
+  assert.match(rapplied.summary, /1 session review, 1 skipped/);
   assert.equal(store.state.runReviews[s0.sessionId].grade, 'B+');
   const panel = String(runReviewPanel(store.state, s0.sessionId));
   assert.match(panel, /Graded B\+/); assert.match(panel, /&lt;b&gt;aerobic/); assert.doesNotMatch(panel, /changed since/);
-  const again = await runReviewContext(store.state, new Date(2026, 9, 24, 20));
+  const again = await runReviewContext(store.state, NOW);
   assert.ok(!again.sessions.some(x => x.sessionId === s0.sessionId), 'a reviewed session is not asked for again');
-  await cowork.undoRun(rapplied.undoKey);
+  await ch['run-review'].undo(rapplied.undo);
   assert.equal(store.state.runReviews[s0.sessionId], undefined);
 
   // Undo the Garmin import: every record it added goes (tombstoned, so Drive drops them too), and its streams.
   const before = Object.keys(store.state.activities).length;
-  const n = await cowork.undoRun(applied.undoKey);
+  const n = await ch.garmin.undo(applied.undo);
   assert.ok(n >= before);
   assert.equal(Object.keys(store.state.activities).length, 0);
   assert.equal(Object.keys(store.state.daily).length, 0);
   assert.equal((await store.streamIds()).length, 0);
   assert.ok(Object.keys(store.state.tombs.activities).length >= before);
-  assert.ok(cowork.runs().some(r => r.undoKey === applied.undoKey && r.undone));
-  await assert.rejects(cowork.undoRun(applied.undoKey), /no longer be undone/);
+  assert.ok(cowork.runs().some(r => r.undoKey === applied.undo && r.undone));
+  await assert.rejects(ch.garmin.undo(applied.undo), /no longer be undone/);
 });
 
 test('review previews: Strava says new vs updated, and filtering keeps only the ticked parts', () => {
@@ -145,7 +118,7 @@ test('recent.json: six weeks whole, nothing older, heavy fields left out', () =>
     daily: { '2026-11-07': { steps: 9000, stress_timeline: Array(200).fill(1) }, '2025-01-01': { steps: 1 } },
     wellness: { '2026-11-08': { hrv_ms: 60 } }, journal: { a: { rpe: 5 }, '2026-11-07': { tags: ['travel'] } },
     races: { r: { id: 'r', date: '2026-12-01' } },
-    local: { coworkLocal: { ledger: { garmin: { h1: { at: '2026-11-08T06:00:00Z', ok: true }, h2: { at: '2026-11-08T07:00:00Z', error: 'x' } } } } } };
+    local: { coworkLocal: { runs: [{ channel: 'garmin', at: '2026-11-08T06:00:00Z', ok: true }, { channel: 'garmin', at: '2026-11-08T07:00:00Z', ok: true, undone: true }, { channel: 'strava', at: '2026-11-08T08:00:00Z', ok: false }] } } };
   const d = cowork.recentDigest(st, now);
   assert.deepEqual(d.activities.map(a => a.id), ['a']);
   assert.equal(d.activities[0].laps.length, 1);

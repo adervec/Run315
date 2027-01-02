@@ -15,7 +15,7 @@ test('races channel: validate, dedupe, apply once, scout separately', async () =
   st.races['race-a'] = { id: 'race-a', name: 'Autumn Half', date: '2027-01-08', distance_m: 21097, goal_s: 5400 };
   st.races['race-b'] = { id: 'race-b', name: 'Club 10K', date: '2026-11-08', distance_m: 10000 };
   st.local.raceScout = { at: '2026-11-19T10:00:00Z', region: 'Leeds', months: 6, distances_m: [42195] };
-  assert.ok(CHANNELS.some(c => c.key === 'races'));
+  assert.ok(!CHANNELS.some(c => c.key === 'races'), 'not a channel any more: the AI runner cannot read mail or the web; a file still imports');
 
   assert.ok((await channelContext('races')).races, 'the cowork request is the race context');
   const ctx = R.raceContext(st, new Date(2026, 10, 20));

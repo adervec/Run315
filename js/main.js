@@ -210,7 +210,7 @@ async function boot() {
     } catch (e) { console.warn('re-deriving stale records failed', e); }
   }, 5000);
   drive.startAutoSync();
-  cowork.startScheduler();
+  cowork.startCowork();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 boot();

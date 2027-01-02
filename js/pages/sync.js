@@ -9,7 +9,7 @@ import * as D from '../derive.js';
 import { importGarmin, importStrava } from '../ingest.js';
 import { setKey, apiKey, MODEL } from '../ai.js';
 import { archivePanel, mountArchive } from '../archive.js';
-import { html, raw, esc, pageHead, ago, toast, sure, useCss, avatar, t } from '../ui.js';
+import { html, pageHead, ago, toast, sure, useCss, avatar, t } from '../ui.js';
 
 export const title = 'Sync & cowork';
 const CSS = `
@@ -40,41 +40,11 @@ function drivePanel() {
   </section>`;
 }
 
-// Replies waiting for the athlete (review is on by default, per channel), and the switches.
-function reviewBlock() {
-  const waiting = cowork.pendingReviews();
-  return html`${waiting.map(p => html`<div class="cw-review" data-pk="${p.key}">
-      <p style="margin:0"><b>${p.channel}</b> · ${p.name} · ${ago(p.at)}${p.stale ? html` · <span class="bad">${t('answers an older request')}</span>` : ''}</p>
-      ${p.rows.length ? p.rows.map(r => html`<label><input type="checkbox" ${r.off ? '' : 'checked'} data-row="${r.id}"><span>${r.label}${r.detail ? html` <span class="dim">${r.detail}</span>` : ''}</span></label>`)
-        : html`<p class="dim">${t('Nothing in this reply would change anything.')}</p>`}
-      <div class="row-actions"><button class="btn" data-act="cw-approve" data-rkey="${p.key}">${t('Apply ticked')}</button>
-        <button class="btn btn-ghost" data-act="cw-discard" data-rkey="${p.key}">${t('Discard')}</button></div></div>`)}
-    <p class="panel-note" style="margin:12px 0 4px">${t('Review replies before they change anything (untick to apply automatically):')}</p>
-    <div class="cw-switches">${cowork.CHANNELS.map(ch => html`<label><input type="checkbox" data-review="${ch.key}" ${cowork.reviewOn(ch.key) ? 'checked' : ''}> ${ch.key}</label>`)}</div>`;
-}
-
-// Two number inputs inside one translatable sentence: the sentence keeps {push} and {check}.
-function schedLine(s) {
-  const box = (k, v) => `<input type="number" min="0" style="width:70px" data-sched="${k}" value="${esc(v)}">`;
-  return raw(esc(t('Send every {push} min, check every {check} min (0 = manual).', { push: '\u0001', check: '\u0002' }))
-    .replace('\u0001', box('pushMin', s.pushMin)).replace('\u0002', box('checkMin', s.checkMin)));
-}
-
 function coworkPanel() {
-  const c = state.local.cowork || {}, runs = cowork.runs().slice(0, 30), s = c.schedules || { pushMin: 60, checkMin: 5 };
-  if (!cowork.supported()) return html`<section class="panel"><div class="panel-head"><p class="eyebrow">${t('Cowork folder')}</p></div>
-    <p>${t('The cowork folder needs a desktop Chromium browser (Chrome, Edge). On this device, data arrives through Drive from the desktop that runs it.')}</p></section>`;
-  return html`<section class="panel" style="grid-column:1/-1"><div class="panel-head"><p class="eyebrow">${t('Cowork folder')}</p>
-      <p class="panel-note">${c.enabled ? t('Folder: {name}', { name: c.folderName || '?' }) : t('Not set up')}</p></div>
-    <p style="margin-top:0">${t("A folder an AI agent shares with this app. The app writes what it is missing and what you asked; the agent runs the Garmin and Strava exporters (or uses its connectors), answers your questions, and drops the replies in each channel's inbox/ folder.")}
-      ${t('Point CoworkSyncHub or Claude Desktop at it:')} <code>coworkhub.py add run315 manifest &lt;folder&gt;</code></p>
+  const runs = cowork.runs().slice(0, 30);
+  return html`<section class="panel" style="grid-column:1/-1"><div class="panel-head"><p class="eyebrow">${t('AI cowork')}</p></div>
+    <p style="margin-top:0">${t('The app writes what it is missing and what you asked into your own cloud folder. The AI runner on your computer fetches Garmin and Strava and answers your questions there, so this works the same on every device.')}</p>
     <div id="cowork-panel-host"></div>
-    <div class="row-actions">
-      <button class="btn" data-act="cw-pick">${c.enabled ? t('Change folder') : t('Choose folder')}</button>
-      ${c.enabled ? html`<button class="btn btn-ghost" data-act="cw-push">${t('Send requests')}</button><button class="btn btn-ghost" data-act="cw-poll">${t('Check for replies')}</button>` : ''}
-    </div>
-    ${c.enabled ? reviewBlock() : ''}
-    ${c.enabled ? html`<p class="panel-note" style="margin:12px 0 0">${schedLine(s)}</p>` : ''}
     ${runs.length ? html`<div class="runlog"><table><tbody>${runs.map(r => html`<tr><td class="dim">${ago(r.at)}</td><td>${r.kind}${r.channel ? ' · ' + r.channel : ''}</td>
       <td class="${r.ok ? 'good' : 'bad'}">${r.ok ? t('ok') : t('failed')}</td><td>${r.note || ''}${r.undoKey ? (r.undone ? html` <span class="dim">${t('(undone)')}</span>` : html` <button class="btn-quiet" data-act="cw-undo" data-undo="${r.undoKey}">${t('Undo')}</button>`) : ''}</td></tr>`)}</tbody></table></div>` : ''}
   </section>`;
@@ -157,20 +127,11 @@ export function mount(el) {
     catch (e) { toast('⚠ ' + (e.message || e)); console.error(e); }
     finally { redraw(); }
   };
+  // The one cowork panel lives for the whole visit (js/cowork.js); this page shows it and hands it back.
   const host = el.querySelector('#cowork-panel-host');
-  if (host && (state.local.cowork || {}).enabled) {
-    const s = document.createElement('script'); s.src = 'https://adervec.github.io/cowork.js'; s.async = true;
-    s.onload = () => {
-      if (!customElements.get('cowork-panel') || !host.isConnected) return;
-      const p = document.createElement('cowork-panel'); p.setAttribute('mode', 'data'); p.data = cowork.panelData();
-      p.addEventListener('cowork-action', ev => {
-        const a = ev.detail && ev.detail.action;
-        (a === 'push' ? cowork.exportNow(false) : a === 'poll' ? cowork.pollAll(true) : Promise.resolve()).then(() => { p.data = cowork.panelData(); });
-      });
-      host.replaceChildren(p);
-    };
-    document.head.appendChild(s);
-  }
+  let hidePanel = cowork.showPanel(host);
+  const onReady = () => { if (host.isConnected) hidePanel = cowork.showPanel(host); };
+  document.addEventListener('run315-cowork-ready', onReady, { once: true });
   el.querySelectorAll('[data-act]').forEach(b => {
     const act = b.dataset.act;
     if (act === 'import') { b.onchange = () => b.files[0] && busy(b, () => importFile(b.files[0]), r => t('Imported {activities} activities, {streams} streams', { activities: r.activities, streams: r.streams.length })); return; }
@@ -180,12 +141,6 @@ export function mount(el) {
       'drive-off': () => { drive.disconnect(); redraw(); },
       'err-copy': () => busy(b, () => navigator.clipboard.writeText(JSON.stringify({ ua: navigator.userAgent, errors: state.local.errors }, null, 2)), t('Copied')),
       'err-clear': () => { state.local.errors = []; save('local'); redraw(); },
-      'cw-pick': () => busy(b, cowork.pickFolder, t('Cowork folder ready: requests written')),
-      'cw-push': () => busy(b, () => cowork.exportNow(false), t('Requests written')),
-      'cw-poll': () => busy(b, () => cowork.pollAll(true), n => n ? t.n('Imported {n} reply', 'Imported {n} replies', n) : cowork.pendingReviews().length ? t('Replies are waiting for your review') : t('No new replies')),
-      'cw-approve': () => busy(b, () => cowork.approve(b.dataset.rkey, [...b.closest('[data-pk]').querySelectorAll('[data-row]:checked')].map(x => x.dataset.row)),
-        r => (r.handled ? t('Applied: {note}', { note: r.note }) : '⚠ ' + r.note)),
-      'cw-discard': () => busy(b, () => cowork.discard(b.dataset.rkey), t('Discarded: nothing was changed')),
       'cw-undo': () => busy(b, () => cowork.undoRun(b.dataset.undo), n => t.n('Undone: {n} record put back', 'Undone: {n} records put back', n)),
       export: () => download('run315-' + dayKey(new Date()) + '.json', JSON.stringify(syncPayload(state))),
       csv: () => {
@@ -204,16 +159,13 @@ export function mount(el) {
       key: () => { const v = el.querySelector('[data-key]').value; if (!v.startsWith('•')) { setKey(v); toast(v ? t('Key saved on this device') : t('Key removed')); } },
     }[act] || (() => {}))();
   });
-  el.querySelectorAll('[data-review]').forEach(i => i.onchange = () => cowork.setReview(i.dataset.review, i.checked));
-  el.querySelectorAll('[data-sched]').forEach(i => i.onchange = () => {
-    const c = state.local.cowork; c.schedules = { ...(c.schedules || {}), [i.dataset.sched]: Math.max(0, +i.value || 0) }; save('cowork');
-  });
   // Garmin's own export, read in the browser one file at a time; each batch goes through the
   // same importer as a cowork reply, then is analysed and dropped. Leaving the page cancels it.
-  return mountArchive(el, { onBatch: async p => {
+  const stopArchive = mountArchive(el, { onBatch: async p => {
     const r = await importGarmin(state, p, putStream);
     for (const id of r.streams) await drive.queueStream(id);
     await D.deriveAll(state, r.streams);
     save('garmin-archive');
   }, onDone: s => toast(t('Imported {activities} activities, {traces} traces', { activities: s.summaries, traces: s.withChannels })) });
+  return () => { document.removeEventListener('run315-cowork-ready', onReady); hidePanel(); if (typeof stopArchive === 'function') stopArchive(); };
 }

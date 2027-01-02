@@ -11,24 +11,22 @@ with a synthetic year of training.
 
 It is a static web app: no server, no account. Your data lives in your browser, syncs
 between phone and desktop through Google Drive's private app folder, and arrives from
-Garmin and Strava through a **cowork folder** on the desktop — the same protocol as
-[GymTracker](https://adervec.github.io/GymTracker/) and every other app in
-[CoworkSyncHub](https://github.com/adervec/CoworkSyncHub).
+Garmin and Strava through **AI cowork**: requests written to that same cloud folder and answered
+by the AI runner on your own computer, the same way as every other app in
+[CoworkSyncHub](https://github.com/adervec/CoworkSyncHub). [GymTracker](https://adervec.github.io/GymTracker/)
+is the flagship fitness app; Run315 is its companion for cardio.
 
 ## How data gets in, and out
 
 ```
- Garmin Connect ─┐  tools/garmin-export.py             ┌─ app-export.json, data/streams/*.json
-                 ├▶ tools/strava-export.py ─▶ inbox ─▶ Run315 (desktop) ─▶ brief.json, BRIEF.md
- Strava ─────────┘  (run by the agent / the hub)        └─ context.json per channel: what is missing
-                                                               │
-                                                Google Drive appDataFolder
-                                                               │
-                                                         Run315 (phone)
+ Garmin Connect ─┐  the AI runner's fetchers               Run315 (any device)
+                 ├▶ (CoworkSyncHub/fetchers/*.py)  ─▶ reply ─▶ review, apply, undo
+ Strava ─────────┘       ▲                            │
+                          └── request: what is missing ┘     all in your private cloud folder
 ```
 
 **Read-only by design.** Run315 takes from Garmin and Strava to analyse and never writes
-back: `strava-export.py` asks Strava only for read scopes and refuses any request but a read,
+back: the runner's `strava-export.py` asks Strava only for read scopes and refuses any request but a read,
 `garmin-export.py` wraps the Garmin client so only `get_*` calls get through, and every
 channel's instructions forbid the agent from changing anything on either service, even when
 a connector offers the tools.
@@ -38,24 +36,23 @@ activity is matched to its Garmin twin by the Garmin id Strava keeps (`external_
 by start time (10 min) and distance (15%); a second Strava upload of a linked session is
 dropped.
 
-The cowork folder has four channels, each an `INSTRUCTIONS.md` + `context.json`, replies
-into `<channel>/inbox/`:
+Cowork has seven channels. The shared panel on *Sync & cowork* (`cowork.mount`) sends each request on a
+schedule, shows every reply for review before it changes anything, and can undo an applied one:
 
-| Channel | What the agent does |
+| Channel | Who answers, and with what |
 |---|---|
-| `garmin` | runs `tools/garmin-export.py`, which backfills exactly what `context.json` says is missing: new activities, every per-sample channel the watch recorded, laps, weather, gear, the daily sweep, overnight HRV / resting HR / sleep, Garmin's own estimates |
-| `strava` | runs `tools/strava-export.py` (all sports, streams). The app links each Strava activity to the Garmin activity it duplicates and inserts the rest |
-| `analysis` | answers the questions you queue on **Ask** — with the whole export and every stream on disk, so "go deep" is a real option |
-| `coach` | writes the weekly review |
+| `garmin` | the runner's `fetchers/garmin-export.py`, which backfills exactly what the request says is missing: new activities, every per-sample channel the watch recorded, laps, weather, gear, the daily sweep, overnight HRV / resting HR / sleep, Garmin's own estimates |
+| `strava` | the runner's `fetchers/strava-export.py` (all sports, streams). The app links each Strava activity to the Garmin activity it duplicates and inserts the rest |
+| `analysis` | the runner's AI answers the questions you queue on **Ask**, from the app's brief and the last six weeks, which the request carries (the AI has no files and no tools) |
+| `coach` | the weekly review |
+| `pod` | the plan of the day |
+| `datareview` | proposals for the data the app flagged; each still waits for your decision |
+| `run-review` | an AI grade for each finished run or ride, kept beside the app's own numbers |
 
-Each request carries a `requestHash` the reply echoes; an agent that cannot finish writes
-`error-<date>.json` with a reason, which shows in the run log. The exporters ship inside
-the folder (`tools/`), so it is self-contained. With **CoworkSyncHub**:
-`python coworkhub.py add run315 manifest "<folder>"` and the hub sweeps it like any other
-app. With **Claude Desktop / Cowork**: point it at the folder and ask it to do the Run315
-channels.
+Each request carries a `requestHash` the reply echoes; a fetcher or an AI that cannot finish writes an
+error file with a reason, which shows in the panel. Setting up the runner: CoworkSyncHub's `RUNNER.md`.
 
-No folder? Put your own Anthropic key in *Sync & cowork* and **Ask** answers straight from
+No runner? Put your own Anthropic key in *Sync & cowork* and **Ask** answers straight from
 the browser (Claude Opus 5.5 through the official SDK; the key never leaves the device
 except to api.anthropic.com).
 
@@ -66,13 +63,12 @@ activity page fetches the stream from Drive only when you open it.
 
 ### First run
 
-1. Desktop (Chrome or Edge): *Sync & cowork* → **Choose folder**, then **Connect Google Drive**.
-2. Once, in a terminal: `pip install garminconnect`, and
-   `python <folder>/tools/strava-export.py --auth` (a Strava API application with callback
-   domain `localhost`). Garmin logs in on the first export and keeps only session tokens,
-   shared with garmin_mcp's `~/.garminconnect`.
-3. Let the hub or Claude run the channels. The first year arrives over a few sweeps (40
-   activity details per run, newest first); the app keeps asking for the rest.
+1. *Sync & cowork* → **Connect Google Drive**, then **Use my cloud** in the AI cowork panel.
+2. Once, on the computer that runs the AI runner (CoworkSyncHub's `RUNNER.md`): say yes to reading
+   Garmin and Strava, and for Strava streams run `python fetchers/strava-export.py --auth` (a Strava
+   API application with callback domain `localhost`). Garmin uses the runner's own sign-in.
+3. The first year arrives over a few runs (40 activity details each, newest first); the app keeps
+   asking for the rest.
 4. Phone: open the same URL, **Connect Google Drive**, install it from the share menu.
 
 This is the merge of three separate projects, and a rebuild of the first as a browser app:
@@ -105,7 +101,7 @@ This is the merge of three separate projects, and a rebuild of the first as a br
 - **Strava segments** (read-only, for the runs you choose) and **GymTracker strength** sessions read from the shared Drive folder and counted in fatigue and form
 
 **Coaching**
-- Garmin and Strava through the cowork folder; phone and desktop in step through Google Drive
+- Garmin and Strava through AI cowork and the AI runner; phone and desktop in step through Google Drive
 - Best efforts read from *inside* every run — your fastest 1 km, 5 km, 10 km
 - Fitness / Fatigue / Form (CTL, ATL, TSB) from a self-calibrating load model
 - Race projections with confidence, split targets, and taper planning
@@ -733,11 +729,10 @@ beyond `node --test`; no network.
 | `js/merge.js` | the synced state and the per-record merge (newest edit wins, tombstones) |
 | `js/store.js` | IndexedDB: state, streams, re-fetchable cache |
 | `js/drive.js` | Google Drive appDataFolder sync (GymTracker's OAuth client) |
-| `js/cowork.js` | the cowork folder: manifest, requests, inbox, run log, schedule |
+| `js/cowork.js` | AI cowork on the shared cloud panel: what each channel asks, how a reply is applied and undone |
 | `js/ingest.js` | Garmin and Strava replies into state, one activity per session |
 | `js/ai.js` | the own-key Claude transport |
 | `js/demo.js` | the synthetic athlete, as a Garmin reply |
-| `tools/` | `garmin-export.py` (+ `garmin_fetch.py`), `strava-export.py` |
 
 ## Outside services
 

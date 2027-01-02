@@ -5,10 +5,9 @@ import { state, save } from '../store.js';
 import { put, remove } from '../merge.js';
 import * as D from '../derive.js';
 import { dayKey, daysBetween } from '../lib/dt.js';
-import { html, raw, esc, ago, pageHead, emptyState, fmtTime, fmtPace, toast, useCss, day, km, t, removeWithUndo } from '../ui.js';
+import { html, pageHead, emptyState, fmtTime, fmtPace, toast, useCss, day, km, t, removeWithUndo } from '../ui.js';
 import { fmt } from '../i18n.js';
 import { cleanFields } from '../racemail.js';
-import * as cowork from '../cowork.js';
 
 export const title = 'Races';
 export const LANES = { high: 3, medium: 2, low: 1, none: 0 };
@@ -182,24 +181,13 @@ export function render() {
     ${channelPanel()}`;
 }
 
-// Updates from email and race websites, and the races the agent scouted when asked.
+// Races an agent scouted earlier (a races-output file imported on Sync & cowork): add them or wave them off.
+// ponytail: the races cowork channel is gone (it read mail and websites; the AI runner has no tools), so nothing new arrives here by itself.
 function channelPanel() {
-  const waiting = cowork.pendingReviews().filter(p => p.channel === 'races').length;
-  const sc = state.local.raceScout, sug = (state.local.raceSuggestions && state.local.raceSuggestions.list) || [];
-  const lnk = '<a class="quiet-link" href="#/sync">' + esc(t('Sync & cowork')) + '</a>';
+  const sug = (state.local.raceSuggestions && state.local.raceSuggestions.list) || [];
+  if (!sug.length) return '';
   return html`<section class="panel">
-    <div class="panel-head"><p class="eyebrow">${t('From your email and the web')}</p>
-      <p class="panel-note">${waiting ? t.n('{n} race update waiting for you', '{n} race updates waiting for you', waiting) : ''}</p></div>
-    <p class="stat-hint">${raw(esc(t("The cowork races channel reads your race emails (entries, bibs, start times, changes, results) and each race's website, then proposes updates you tick on {link}. Only races you have entered are added.", { link: '\u0001' })).replace('\u0001', lnk))}</p>
-    <form class="form-row" data-scout-form style="margin-top:14px">
-      <div class="field field-grow"><label for="sreg">${t('Scout for races near')}</label>
-        <input type="text" id="sreg" name="region" maxlength="80" value="${(sc && sc.region) || ''}" placeholder="${t('a city or region')}"></div>
-      <div class="field"><label for="smo">${t('Within')}</label>
-        <select id="smo" name="months">${[3, 6, 12].map(m => html`<option value="${m}" ${(sc ? sc.months : 6) === m ? 'selected' : ''}>${t.n('{n} month', '{n} months', m)}</option>`)}</select></div>
-      <fieldset class="field"><legend>${t('Distances')}</legend>${DISTANCES.map(([label, d]) => html`<label><input type="checkbox" name="d" value="${d}" ${sc && (sc.distances_m || []).includes(d) ? 'checked' : ''}> ${t(label)}</label> `)}</fieldset>
-      <button class="btn" type="submit">${sc ? t('Scout again') : t('Scout')}</button>
-    </form>
-    ${sc ? html`<p class="stat-hint">${t('Asked {when}: the next races reply brings suggestions.', { when: ago(sc.at) })}</p>` : ''}
+    <div class="panel-head"><p class="eyebrow">${t('Suggested race')}</p></div>
     ${sug.length ? html`<div class="table-scroll"><table><thead><tr><th>${t('Suggested race')}</th><th>${t('Date')}</th><th class="num">km</th><th></th></tr></thead>
       <tbody>${sug.map((x, i) => html`<tr><td>${x.url ? html`<a class="quiet-link" href="${x.url}" target="_blank" rel="noopener noreferrer">${x.name}</a>` : x.name}
         ${x.place || x.why ? html`<br><small class="dim">${[x.place, x.why].filter(Boolean).join(' · ')}</small>` : ''}</td>
@@ -209,16 +197,6 @@ function channelPanel() {
 }
 
 function wireChannel(el, redraw) {
-  const f = el.querySelector('[data-scout-form]');
-  if (f) f.onsubmit = ev => {
-    ev.preventDefault();
-    const fd = new FormData(f);
-    state.local.raceScout = { at: new Date().toISOString(), region: String(fd.get('region') || '').trim().slice(0, 80) || null,
-      months: [3, 6, 12].includes(+fd.get('months')) ? +fd.get('months') : 6, distances_m: fd.getAll('d').map(Number).filter(Boolean) };
-    save('local');
-    cowork.exportNow(false).catch(e => console.warn('scout export', e));
-    toast(t('Asked: the next races reply brings suggestions.')); redraw();
-  };
   const list = () => (state.local.raceSuggestions && state.local.raceSuggestions.list) || [];
   el.querySelectorAll('[data-sug-add]').forEach(b => b.onclick = () => {
     const x = list()[+b.dataset.sugAdd]; if (!x) return;
